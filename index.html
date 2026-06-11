@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solar System Explorer — for Young Astronauts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --space:#0a0e23; --space-2:#141a3d; --star:#fdf6e3; --sun:#ffc94d;
+    --rocket:#ff6b6b; --comet:#6be1ff; --grass:#7ee08a; --card:#1b2150;
+    --ink:#f4f2ff; --muted:#aab0d8;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{background:var(--space);color:var(--ink);font-family:'Nunito',sans-serif;min-height:100vh;overflow-x:hidden}
+  h1,h2,h3,.btn,.tab{font-family:'Fredoka',sans-serif}
+
+  .stars{position:fixed;inset:0;pointer-events:none;z-index:0}
+  .star{position:absolute;border-radius:50%;background:var(--star);animation:twinkle 3s infinite ease-in-out}
+  @keyframes twinkle{0%,100%{opacity:.2}50%{opacity:1}}
+  @media (prefers-reduced-motion: reduce){
+    .star{animation:none;opacity:.6}
+    .orbit{animation:none !important}
+    .planet-dot{animation:none !important}
+  }
+
+  header{position:relative;z-index:2;text-align:center;padding:28px 16px 8px}
+  header h1{font-size:clamp(1.6rem,5vw,2.6rem);font-weight:700;letter-spacing:.5px}
+  header h1 span{color:var(--sun)}
+  header p{color:var(--muted);font-weight:600;margin-top:6px;font-size:clamp(.9rem,2.5vw,1.05rem)}
+
+  .tabs{position:relative;z-index:2;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:18px 10px}
+  .tab{border:none;cursor:pointer;font-size:.95rem;font-weight:600;padding:9px 18px;border-radius:999px;
+    background:var(--space-2);color:var(--muted);transition:transform .15s, background .2s, color .2s}
+  .tab:hover{transform:scale(1.06)}
+  .tab:focus-visible{outline:3px solid var(--comet);outline-offset:2px}
+  .tab.active{background:var(--sun);color:#3a2a00}
+
+  .screen{display:none;position:relative;z-index:2;max-width:1000px;margin:0 auto;padding:0 14px 60px}
+  .screen.show{display:block}
+
+  /* ---------- orbit map ---------- */
+  .system-wrap{position:relative;width:min(92vw,640px);height:min(92vw,640px);margin:10px auto}
+  .sun-core{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:13%;height:13%;border-radius:50%;
+    cursor:pointer;border:none;background:radial-gradient(circle at 35% 35%, #fff3c4, var(--sun) 55%, #ff9d2e);
+    box-shadow:0 0 30px 10px rgba(255,201,77,.45);z-index:5;transition:transform .15s}
+  .sun-core:hover{transform:translate(-50%,-50%) scale(1.12)}
+  .sun-core:focus-visible{outline:3px solid var(--comet);outline-offset:3px}
+  .orbit{position:absolute;top:50%;left:50%;border:1px dashed rgba(170,176,216,.3);border-radius:50%;
+    transform:translate(-50%,-50%);animation:spin linear infinite;
+    pointer-events:none /* rings must never block taps on planets beneath them */}
+  @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+  .planet-dot{position:absolute;top:0;left:50%;transform:translate(-50%,-50%);border-radius:50%;cursor:pointer;border:none;
+    animation:spin linear infinite reverse;transition:filter .15s;
+    pointer-events:auto /* clickable even though the orbit ring is not */}
+  .planet-dot::after{content:'';position:absolute;inset:-14px;border-radius:50%}
+  .system-wrap:hover .orbit, .system-wrap:hover .planet-dot,
+  .system-wrap:focus-within .orbit, .system-wrap:focus-within .planet-dot{animation-play-state:paused}
+  .planet-dot:hover,.planet-dot:focus-visible{filter:brightness(1.3) drop-shadow(0 0 8px var(--comet))}
+  .planet-dot:focus-visible{outline:3px solid var(--comet);outline-offset:3px}
+  .hint{text-align:center;color:var(--muted);font-weight:700;margin-top:4px}
+  .hint .blink{color:var(--comet)}
+
+  /* ---------- planet card ---------- */
+  .overlay{display:none;position:fixed;inset:0;background:rgba(5,8,25,.8);z-index:10;align-items:center;justify-content:center;padding:16px}
+  .overlay.show{display:flex}
+  .card{background:var(--card);border-radius:24px;max-width:500px;width:100%;max-height:88vh;overflow-y:auto;
+    padding:26px 24px;position:relative;border:2px solid rgba(170,176,216,.25);animation:pop .25s ease}
+  @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  .card .close{position:absolute;top:12px;right:12px;border:none;background:var(--space-2);color:var(--ink);
+    width:38px;height:38px;border-radius:50%;font-size:1.2rem;cursor:pointer;font-weight:800;z-index:2}
+  .card .close:focus-visible{outline:3px solid var(--comet)}
+  .card .art-holder{display:flex;justify-content:center;margin:4px 0 14px}
+  .card .art-holder svg{max-width:100%;filter:drop-shadow(0 6px 18px rgba(0,0,0,.5))}
+  .card h2{text-align:center;font-size:1.9rem;margin-bottom:2px}
+  .card .nickname{text-align:center;color:var(--sun);font-weight:800;margin-bottom:16px}
+  .factrow{display:flex;gap:10px;align-items:flex-start;background:var(--space-2);border-radius:14px;padding:10px 14px;margin-bottom:10px}
+  .factrow .emoji{font-size:1.4rem;line-height:1.3}
+  .factrow p{font-size:.98rem;line-height:1.45}
+  .factrow b{color:var(--comet)}
+
+  /* ---------- size lineup ---------- */
+  .compare-intro{text-align:center;color:var(--muted);font-weight:700;margin:6px 0 20px}
+  .lineup{display:flex;align-items:flex-end;justify-content:center;gap:1.5%;flex-wrap:nowrap;padding:10px 4px 0;min-height:230px}
+  .lineup .pwrap{display:flex;flex-direction:column;align-items:center;gap:8px;flex-shrink:1;min-width:0}
+  .lineup svg{display:block;max-width:100%}
+  .lineup .pname{font-size:clamp(.55rem,1.8vw,.85rem);font-weight:800;color:var(--muted);writing-mode:vertical-rl;transform:rotate(180deg)}
+  .note-card{max-width:560px;margin:26px auto 0;background:var(--card);border-radius:18px;padding:18px 20px;text-align:center}
+  .note-card h3{color:var(--sun);margin-bottom:8px}
+  .note-card p{line-height:1.55}
+  .note-card b{color:var(--comet)}
+
+  /* ---------- eclipse ---------- */
+  .ec-stage{max-width:760px;margin:0 auto;background:#060920;border:2px solid rgba(170,176,216,.25);border-radius:22px;overflow:hidden}
+  .ec-stage svg{display:block;width:100%;height:auto}
+  .ec-controls{max-width:760px;margin:14px auto 0;display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .ec-controls label{font-weight:800;color:var(--muted)}
+  .ec-controls input[type=range]{width:min(420px,70vw);accent-color:var(--sun);height:28px}
+  .ec-label{text-align:center;font-family:'Fredoka',sans-serif;font-size:clamp(1rem,3vw,1.3rem);font-weight:600;min-height:2.2em;margin-top:10px;color:var(--sun)}
+  .warn{border:2px solid var(--rocket)}
+  .warn h3{color:var(--rocket)}
+
+  /* ---------- stars screen ---------- */
+  .star-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;max-width:900px;margin:0 auto}
+  .gods{display:grid;grid-template-columns:1fr;gap:6px;text-align:left;margin-top:8px}
+  .gods div{background:var(--space-2);border-radius:10px;padding:8px 12px;font-size:.92rem;line-height:1.4}
+  .gods b{color:var(--sun)}
+
+  /* ---------- quiz ---------- */
+  .quiz-box{max-width:560px;margin:8px auto;background:var(--card);border-radius:22px;padding:26px 24px;text-align:center}
+  .quiz-progress{color:var(--muted);font-weight:800;margin-bottom:10px}
+  .quiz-q{font-size:1.3rem;font-weight:700;font-family:'Fredoka',sans-serif;margin-bottom:20px;line-height:1.4}
+  .quiz-opts{display:grid;gap:12px}
+  .opt{border:2px solid rgba(170,176,216,.3);background:var(--space-2);color:var(--ink);border-radius:14px;padding:13px;
+    font-size:1.05rem;font-weight:700;cursor:pointer;transition:transform .12s,border-color .15s}
+  .opt:hover{transform:scale(1.03);border-color:var(--comet)}
+  .opt:focus-visible{outline:3px solid var(--comet)}
+  .opt.correct{background:#1d4d2b;border-color:var(--grass)}
+  .opt.wrong{background:#56202a;border-color:var(--rocket)}
+  .quiz-feedback{min-height:54px;margin-top:16px;font-weight:800;font-size:1.05rem;line-height:1.4}
+  .btn{border:none;cursor:pointer;background:var(--sun);color:#3a2a00;font-size:1.05rem;font-weight:700;
+    padding:12px 28px;border-radius:999px;margin-top:14px;transition:transform .15s}
+  .btn:hover{transform:scale(1.06)}
+  .btn:focus-visible{outline:3px solid var(--comet);outline-offset:2px}
+  .score-big{font-size:3rem;margin:10px 0}
+  .badge{font-size:3.4rem;display:block;margin-bottom:6px}
+
+  footer{position:relative;z-index:2;text-align:center;color:var(--muted);font-weight:600;font-size:.85rem;padding:10px 16px 30px}
+</style>
+</head>
+<body>
+
+<div class="stars" id="stars"></div>
+
+<header>
+  <h1>🚀 Solar System <span>Explorer</span></h1>
+  <p>Tap the planets. Learn cool space stuff. Become a space expert!</p>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-screen="map" role="tab" aria-selected="true">🪐 Explore</button>
+  <button class="tab" data-screen="sizes" role="tab" aria-selected="false">📏 How Big?</button>
+  <button class="tab" data-screen="eclipse" role="tab" aria-selected="false">🌘 Eclipse</button>
+  <button class="tab" data-screen="stars" role="tab" aria-selected="false">🌟 Stars</button>
+  <button class="tab" data-screen="quiz" role="tab" aria-selected="false">⭐ Quiz</button>
+</nav>
+
+<!-- ============ EXPLORE ============ -->
+<section class="screen show" id="screen-map">
+  <div class="system-wrap" id="system"></div>
+  <p class="hint">👆 <span class="blink">Tap any planet — or the Sun!</span></p>
+</section>
+
+<!-- ============ HOW BIG ============ -->
+<section class="screen" id="screen-sizes">
+  <p class="compare-intro">If the planets stood side by side… look how different they are!<br>(Sizes are roughly to scale. The Sun is too giant to even fit on this page!)</p>
+  <div class="lineup" id="lineup"></div>
+  <div class="note-card">
+    <h3>🌍 Mind-blowing fact</h3>
+    <p>You could fit about <b>1,300 Earths</b> inside Jupiter… and about <b>1,300,000 Earths</b> inside the Sun. The Sun is so big that it holds 99% of all the matter in our whole solar system!</p>
+  </div>
+</section>
+
+<!-- ============ ECLIPSE ============ -->
+<section class="screen" id="screen-eclipse">
+  <p class="compare-intro">Drag the Moon around the Earth and make your own eclipse!<br>(This is the view from space, looking down. Not to scale.)</p>
+  <div class="ec-stage">
+    <svg id="ecSvg" viewBox="0 0 720 320" role="img" aria-label="Interactive eclipse demonstration">
+      <defs>
+        <radialGradient id="ecSunG" cx="38%" cy="38%"><stop offset="0%" stop-color="#fff7d6"/><stop offset="55%" stop-color="#ffd24d"/><stop offset="100%" stop-color="#ff9a1f"/></radialGradient>
+        <radialGradient id="ecEarthG" cx="35%" cy="35%"><stop offset="0%" stop-color="#8fd8ff"/><stop offset="55%" stop-color="#2e7dd1"/><stop offset="100%" stop-color="#16437f"/></radialGradient>
+        <radialGradient id="ecMoonG" cx="35%" cy="35%"><stop offset="0%" stop-color="#e8e4dc"/><stop offset="60%" stop-color="#a8a096"/><stop offset="100%" stop-color="#6b6158"/></radialGradient>
+      </defs>
+      <rect width="720" height="320" fill="#060920"/>
+      <g id="ecStars"></g>
+      <line x1="158" y1="138" x2="700" y2="100" stroke="rgba(255,210,90,.10)" stroke-width="2"/>
+      <line x1="158" y1="182" x2="700" y2="220" stroke="rgba(255,210,90,.10)" stroke-width="2"/>
+      <circle cx="110" cy="160" r="72" fill="rgba(255,180,60,.12)"/>
+      <circle cx="110" cy="160" r="48" fill="url(#ecSunG)"/>
+      <polygon points="584,146 584,174 720,196 720,124" fill="rgba(0,0,12,.4)"/>
+      <circle cx="560" cy="160" r="24" fill="url(#ecEarthG)"/>
+      <path d="M552 146 q10 4 8 12 q8 4 2 12 q-8 6 -12 -2 q-6 -10 2 -22 Z" fill="rgba(86,168,104,.85)"/>
+      <rect id="ecDim" width="720" height="320" fill="#000010" opacity="0"/>
+      <polygon id="ecCone" points="0,0" fill="rgba(0,0,15,.75)" opacity="0"/>
+      <circle id="ecSpot" cx="538" cy="160" r="6" fill="#02030c" opacity="0"/>
+      <circle id="ecMoon" cx="560" cy="50" r="10" fill="url(#ecMoonG)" style="cursor:grab"/>
+      <circle id="ecMoonRed" cx="560" cy="50" r="10" fill="#c0492f" opacity="0" pointer-events="none"/>
+      <text x="110" y="248" text-anchor="middle" fill="#aab0d8" font-size="15" font-weight="bold">Sun ☀️</text>
+      <text x="560" y="248" text-anchor="middle" fill="#aab0d8" font-size="15" font-weight="bold">Earth 🌍</text>
+    </svg>
+  </div>
+  <div class="ec-controls">
+    <label for="ecSlider">🌙 Move the Moon:</label>
+    <input type="range" id="ecSlider" min="0" max="360" value="90" aria-label="Moon position around Earth">
+    <button class="btn" id="ecPlay" style="margin-top:0">▶ Auto-orbit</button>
+  </div>
+  <p class="ec-label" id="ecLabel">Slide the Moon between the Sun and Earth… 👀</p>
+  <div class="note-card">
+    <h3>🤯 An amazing coincidence</h3>
+    <p>The Sun is about <b>400 times bigger</b> than the Moon — but it is also about <b>400 times farther away</b>. That is why they look exactly the same size in our sky, and why the Moon can cover the Sun perfectly during a total solar eclipse!</p>
+  </div>
+  <div class="note-card warn">
+    <h3>⚠️ Eclipse safety rule</h3>
+    <p><b>Never look straight at the Sun</b> — not even during an eclipse! It can hurt your eyes forever. Real astronauts and scientists always use special <b>eclipse glasses</b>. Sunglasses are NOT enough.</p>
+  </div>
+</section>
+
+<!-- ============ STARS ============ -->
+<section class="screen" id="screen-stars">
+  <div class="star-grid">
+    <div class="note-card" style="margin:0;max-width:none">
+      <h3>⭐ How many stars do WE have?</h3>
+      <p>Just <b>ONE</b> — the Sun! Planets do not have their own stars. All eight planets share the same star and travel around it together, like a family around a campfire. 🔥</p>
+    </div>
+    <div class="note-card" style="margin:0;max-width:none">
+      <h3>🌌 So what are the night-time stars?</h3>
+      <p>Every tiny star you see at night is a <b>faraway sun</b>! They look small only because they are unbelievably far away. The closest one, <b>Proxima Centauri</b>, is so far that its light takes <b>4 years</b> to reach us!</p>
+    </div>
+    <div class="note-card" style="margin:0;max-width:none">
+      <h3>🔭 Do other stars have planets too?</h3>
+      <p>YES! Scientists have already found more than <b>5,800 planets</b> circling other stars. They are called <b>exoplanets</b> — and we are still looking for one just like Earth.</p>
+    </div>
+    <div class="note-card" style="margin:0;max-width:none">
+      <h3>💫 The wandering "stars"</h3>
+      <p>Long ago, people noticed five "stars" that <b>moved</b> across the sky while the rest stayed still. They called them <b>wanderers</b> — in Greek, "planetes". That is where the word <b>planet</b> comes from! Those wanderers were Mercury, Venus, Mars, Jupiter and Saturn.</p>
+    </div>
+    <div class="note-card" style="margin:0;max-width:none;grid-column:1/-1">
+      <h3>🏛️ Who are the planets named after?</h3>
+      <p style="margin-bottom:6px">The wanderers were named after ancient Roman gods — and the names tell you something true about each planet!</p>
+      <div class="gods">
+        <div><b>Mercury</b> — the speedy messenger god, because it moves fastest across the sky 💨</div>
+        <div><b>Venus</b> — the goddess of love and beauty, because it shines so brightly ✨</div>
+        <div><b>Earth</b> — the only planet NOT named after a god! Its name is an old word for "the ground" 🌱</div>
+        <div><b>Mars</b> — the god of war, because of its fiery red color 🔴</div>
+        <div><b>Jupiter</b> — the KING of the gods, perfect for the king-sized planet 👑</div>
+        <div><b>Saturn</b> — the god of farming and time, Jupiter's father in the old stories 🌾</div>
+        <div><b>Uranus</b> — the Greek god of the sky (the only Greek name in the family!) ☁️</div>
+        <div><b>Neptune</b> — the god of the sea, for the deep-blue planet 🌊</div>
+      </div>
+    </div>
+    <div class="note-card" style="margin:0;max-width:none;grid-column:1/-1">
+      <h3>🌀 Even the Sun is moving!</h3>
+      <p>Our whole solar system is flying through space! The Sun carries all the planets around the center of our galaxy, the <b>Milky Way</b>, at about <b>828,000 km/h</b>. One full lap — a "galactic year" — takes about <b>230 million years</b>. The last time the Sun was where it is now, dinosaurs were just appearing on Earth! 🦕</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ QUIZ ============ -->
+<section class="screen" id="screen-quiz">
+  <div class="quiz-box" id="quizbox"></div>
+</section>
+
+<!-- ============ PLANET CARD ============ -->
+<div class="overlay" id="overlay" role="dialog" aria-modal="true">
+  <div class="card">
+    <button class="close" id="closeCard" aria-label="Close">✕</button>
+    <div id="cardContent"></div>
+  </div>
+</div>
+
+<footer>Made for curious young astronauts 🧑‍🚀 — facts based on NASA planetary data. Planet pictures are illustrations drawn to match NASA photos.</footer>
+
+<script>
+/* ================= REALISTIC PLANET ART (SVG, colors matched to NASA imagery) ================= */
+let artN = 0;
+function planetArt(id, bodyPx){
+  artN++;
+  const u = id + artN;
+  const R = (id === 'saturn') ? 30 : (id === 'sun' ? 46 : 44);
+  const svgW = Math.round(bodyPx * 120 / (2 * R));
+  let defs = '', inner = '', before = '', after = '';
+  const clip = '<clipPath id="c'+u+'"><circle cx="60" cy="60" r="'+R+'"/></clipPath>';
+
+  if(id === 'sun'){
+    defs = '<radialGradient id="g'+u+'" cx="42%" cy="40%"><stop offset="0%" stop-color="#fff7d6"/><stop offset="55%" stop-color="#ffd24d"/><stop offset="100%" stop-color="#ff8f12"/></radialGradient>';
+    inner = '<circle cx="60" cy="60" r="'+R+'" fill="url(#g'+u+')"/>'
+      + '<g clip-path="url(#c'+u+')" opacity=".5">'
+      + '<circle cx="44" cy="48" r="9" fill="rgba(255,140,30,.35)"/><circle cx="74" cy="70" r="12" fill="rgba(255,130,20,.3)"/>'
+      + '<circle cx="58" cy="84" r="7" fill="rgba(255,150,40,.3)"/><circle cx="80" cy="40" r="6" fill="rgba(255,150,40,.3)"/></g>'
+      + '<path d="M58 13 q5 -9 10 -2 q-4 7 -10 2 Z" fill="#ff8a1f"/>'
+      + '<path d="M101 44 q9 -3 6 4 q-6 5 -6 -4 Z" fill="#ff8a1f"/>'
+      + '<path d="M22 88 q-8 6 -1 9 q7 -2 1 -9 Z" fill="#ff8a1f"/>'
+      + '<circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,190,80,.3)" stroke-width="7"/>';
+  }
+  if(id === 'mercury'){
+    defs = '<radialGradient id="g'+u+'" cx="35%" cy="35%"><stop offset="0%" stop-color="#c4bcb1"/><stop offset="55%" stop-color="#8a8178"/><stop offset="100%" stop-color="#544d45"/></radialGradient>';
+    const craters = [[42,38,7],[70,52,5],[52,72,6],[78,74,4],[34,60,4],[63,30,3],[82,58,3]];
+    inner = '<circle cx="60" cy="60" r="'+R+'" fill="url(#g'+u+')"/><g clip-path="url(#c'+u+')">'
+      + craters.map(c => '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="'+c[2]+'" fill="rgba(20,15,10,.3)"/><circle cx="'+(c[0]-1.2)+'" cy="'+(c[1]-1.2)+'" r="'+(c[2]*0.5)+'" fill="rgba(230,224,214,.18)"/>').join('')
+      + '</g>';
+  }
+  if(id === 'venus'){
+    defs = '<radialGradient id="g'+u+'" cx="35%" cy="35%"><stop offset="0%" stop-color="#fdf3d9"/><stop offset="55%" stop-color="#ecc97a"/><stop offset="100%" stop-color="#b9842f"/></radialGradient>';
+    inner = '<circle cx="60" cy="60" r="'+R+'" fill="url(#g'+u+')"/><g clip-path="url(#c'+u+')" fill="none">'
+      + '<path d="M16 44 Q50 32 64 46 Q86 56 106 46" stroke="rgba(255,250,235,.4)" stroke-width="6" stroke-linecap="round"/>'
+      + '<path d="M14 66 Q44 78 66 66 Q88 56 108 68" stroke="rgba(176,124,52,.3)" stroke-width="7" stroke-linecap="round"/>'
+      + '<path d="M22 86 Q52 94 80 86" stroke="rgba(255,250,235,.3)" stroke-width="5" stroke-linecap="round"/></g>';
+  }
+  if(id === 'earth'){
+    defs = '<radialGradient id="g'+u+'" cx="35%" cy="35%"><stop offset="0%" stop-color="#7fd4ff"/><stop offset="55%" stop-color="#2f7fd6"/><stop offset="100%" stop-color="#143e78"/></radialGradient>';
+    inner = '<circle cx="60" cy="60" r="'+R+'" fill="url(#g'+u+')"/><g clip-path="url(#c'+u+')">'
+      + '<path d="M70 28 Q88 34 83 52 Q92 62 79 75 Q71 88 60 79 Q67 64 62 56 Q57 42 70 28 Z" fill="#4f9e5f"/>'
+      + '<path d="M32 36 Q46 40 44 52 Q53 58 46 71 Q38 84 31 72 Q26 56 32 36 Z" fill="#57a868"/>'
+      + '<ellipse cx="75" cy="46" rx="8" ry="4.5" fill="rgba(205,180,110,.85)"/>'
+      + '<ellipse cx="45" cy="30" rx="14" ry="4.5" fill="rgba(255,255,255,.5)" transform="rotate(-14 45 30)"/>'
+      + '<ellipse cx="72" cy="66" rx="15" ry="4.5" fill="rgba(255,255,255,.45)" transform="rotate(9 72 66)"/>'
+      + '<ellipse cx="48" cy="84" rx="12" ry="4" fill="rgba(255,255,255,.4)"/></g>'
+      + '<circle cx="60" cy="60" r="'+(R+1.5)+'" fill="none" stroke="rgba(140,200,255,.45)" stroke-width="2.5"/>';
+  }
+  if(id === 'mars'){
+    defs = '<radialGradient id="g'+u+'" cx="35%" cy="35%"><stop offset="0%" stop-color="#f2a06c"/><stop offset="55%" stop-color="#c1502a"/><stop offset="100%" stop-color="#7e2f16"/></radialGradient>';
+    inner = '<circle cx="60" cy="60" r="'+R+'" fill="url(#g'+u+')"/><g clip-path="url(#c'+u+')">'
+      + '<path d="M34 56 Q52 48 70 58 Q60 70 44 66 Q36 62 34 56 Z" fill="rgba(80,30,15,.35)"/>'
+      + '<path d="M68 76 Q82 72 90 80 Q80 90 68 84 Z" fill="rgba(80,30,15,.3)"/>'
+      + '<ellipse cx="58" cy="20" rx="14" ry="6" fill="rgba(255,255,255,.85)"/>'
+      + '<ellipse cx="62" cy="101" rx="10" ry="4" fill="rgba(255,255,255,.55)"/></g>';
+  }
+  if(id === 'jupiter'){
+    const bands = [[16,10,'#d9c4a0'],[26,8,'#f1e6d2'],[34,9,'#c79a6b'],[43,7,'#efe0c4'],[50,10,'#b9854f'],[60,8,'#f3e9d4'],[68,9,'#cfa878'],[77,8,'#ecdfc6'],[85,19,'#d6bd96']];
+    inner = '<g clip-path="url(#c'+u+')">'
+      + bands.map(b => '<rect x="8" y="'+b[0]+'" width="104" height="'+b[1]+'" fill="'+b[2]+'"/>').join('')
+      + '<path d="M10 50 Q40 47 70 50 Q95 53 112 50" stroke="rgba(110,60,25,.35)" stroke-width="2" fill="none"/>'
+      + '<ellipse cx="76" cy="73" rx="12" ry="7.5" fill="none" stroke="#e8b08a" stroke-width="2"/>'
+      + '<ellipse cx="76" cy="73" rx="10" ry="6" fill="#cd5a3c"/>'
+      + '<ellipse cx="76" cy="73" rx="5" ry="3" fill="#e07a55"/></g>';
+  }
+  if(id === 'saturn'){
+    const bands = [[36,8,'#efe2bd'],[44,7,'#dcc48d'],[51,8,'#f1e6c6'],[59,7,'#cfb478'],[66,8,'#e9dcb4'],[74,12,'#d8c190']];
+    before = '<g transform="translate(60 60) rotate(-18)" fill="none">'
+      + '<path d="M-56 0 A56 14 0 0 1 56 0" stroke="#cdb37f" stroke-width="5"/>'
+      + '<path d="M-46 0 A46 11 0 0 1 46 0" stroke="#94794a" stroke-width="3"/></g>';
+    inner = '<g clip-path="url(#c'+u+')">'
+      + bands.map(b => '<rect x="20" y="'+b[0]+'" width="80" height="'+b[1]+'" fill="'+b[2]+'"/>').join('') + '</g>';
+    after = '<g transform="translate(60 60) rotate(-18)" fill="none">'
+      + '<path d="M-56 0 A56 14 0 0 0 56 0" stroke="#e3cd96" stroke-width="5"/>'
+      + '<path d="M-46 0 A46 11 0 0 0 46 0" stroke="#b89a5a" stroke-width="3"/></g>';
+  }
+  if(id === 'uranus'){
+    defs = '<radialGradient id="g'+u+'" cx="35%" cy="35%"><stop offset="0%" stop-color="#e2f8f8"/><stop offset="55%" stop-color="#88d8da"/><stop offset="100%" stop-color="#3f969e"/></radialGradient>';
+    inner = '<circle cx="60" cy="60" r="'+R+'" fill="url(#g'+u+')"/>'
+      + '<ellipse cx="60" cy="60" rx="54" ry="10" fill="none" stroke="rgba(205,235,238,.45)" stroke-width="2.5" transform="rotate(78 60 60)"/>';
+  }
+  if(id === 'neptune'){
+    defs = '<radialGradient id="g'+u+'" cx="35%" cy="35%"><stop offset="0%" stop-color="#7aa0f0"/><stop offset="55%" stop-color="#3b5bd0"/><stop offset="100%" stop-color="#1a2f8c"/></radialGradient>';
+    inner = '<circle cx="60" cy="60" r="'+R+'" fill="url(#g'+u+')"/><g clip-path="url(#c'+u+')">'
+      + '<ellipse cx="68" cy="54" rx="11" ry="6.5" fill="rgba(10,18,75,.5)"/>'
+      + '<path d="M30 40 Q52 34 76 40" stroke="rgba(255,255,255,.55)" stroke-width="2.5" fill="none" stroke-linecap="round"/>'
+      + '<path d="M40 76 Q60 82 84 76" stroke="rgba(255,255,255,.4)" stroke-width="2" fill="none" stroke-linecap="round"/></g>';
+  }
+
+  let shade = '';
+  if(id !== 'sun'){
+    defs += '<linearGradient id="sh'+u+'" x1="0" y1="0" x2="1" y2="0.15"><stop offset="50%" stop-color="rgba(0,0,0,0)"/><stop offset="100%" stop-color="rgba(4,7,28,.55)"/></linearGradient>';
+    shade = '<circle cx="60" cy="60" r="'+R+'" fill="url(#sh'+u+')"/>';
+  }
+  return '<svg width="'+svgW+'" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>'+defs+clip+'</defs>'+before+inner+shade+after+'</svg>';
+}
+
+/* ================= DATA (speeds & figures from NASA planetary fact sheets) ================= */
+const BODIES = [
+  { id:'sun', name:'The Sun', nickname:'Our Star ⭐', color:'radial-gradient(circle at 35% 35%, #fff3c4, #ffc94d 55%, #ff9d2e)',
+    facts:[
+      ['☀️','The Sun is a <b>star</b>, not a planet — a giant ball of super-hot glowing gas.'],
+      ['🚄','<b>Speed:</b> the Sun carries our whole solar system around the Milky Way galaxy at about <b>828,000 km/h</b>!'],
+      ['🔥','Its surface is about <b>5,500°C</b> — hot enough to melt almost anything.'],
+      ['💡','Sunlight takes about <b>8 minutes</b> to travel all the way to Earth.'],
+      ['🌘','When the Moon slides exactly in front of the Sun, we get a <b>solar eclipse</b>! (Check the Eclipse tab!)'],
+      ['🤯','About <b>1.3 million Earths</b> could fit inside the Sun.']
+    ]},
+  { id:'mercury', name:'Mercury', nickname:'The Speedy One 💨', color:'radial-gradient(circle at 35% 35%, #d8cfc4, #9c8f82 60%, #6b6158)',
+    dotSize:10, orbit:18, speed:8, relSize:0.38,
+    facts:[
+      ['🚄','<b>Speed:</b> the fastest planet! It races around the Sun at <b>170,000 km/h</b> — one year there is only <b>88 days</b>.'],
+      ['🏛️','<b>Named after</b> the Roman messenger god with winged shoes — because it moves so fast across the sky.'],
+      ['🌡️','Burning hot in the day, <b>freezing cold</b> at night, because it has almost no air.'],
+      ['🌑','It looks a lot like our Moon — covered in <b>craters</b>.'],
+      ['📏','It is the <b>smallest planet</b> — only a little bigger than our Moon.']
+    ]},
+  { id:'venus', name:'Venus', nickname:'The Hottest One 🔥', color:'radial-gradient(circle at 35% 35%, #ffe9b8, #e8b04b 60%, #b97a2a)',
+    dotSize:15, orbit:26, speed:13, relSize:0.95,
+    facts:[
+      ['🚄','<b>Speed:</b> it circles the Sun at about <b>126,000 km/h</b>, but spins so slowly that one day lasts <b>longer than its whole year</b>!'],
+      ['🏛️','<b>Named after</b> the Roman goddess of love and beauty — because it shines brighter than anything except the Sun and Moon.'],
+      ['🥵','The <b>hottest planet</b> — even hotter than Mercury — because thick clouds trap heat like a giant blanket.'],
+      ['↩️','It spins <b>backwards</b>. On Venus, the Sun rises in the west!'],
+      ['✨','People call it the "Evening Star" — but it is a planet, not a star!']
+    ]},
+  { id:'earth', name:'Earth', nickname:'Our Home 🏡', color:'radial-gradient(circle at 35% 35%, #8fd8ff, #2e7dd1 55%, #1b4f8f)',
+    dotSize:16, orbit:34, speed:20, relSize:1,
+    facts:[
+      ['🚄','<b>Speed:</b> right now you are flying through space at <b>107,000 km/h</b> — that is Earth racing around the Sun. You just cannot feel it!'],
+      ['🏛️','The only planet <b>NOT named after a god</b> — its name is an old word that simply means "the ground".'],
+      ['💧','The only planet we know with <b>liquid water oceans</b> — and the only one with life!'],
+      ['🌙','Our Moon is the perfect size and distance to cover the Sun exactly — giving us amazing <b>total solar eclipses</b>!'],
+      ['🔵','From space, Earth looks like a beautiful <b>blue marble</b>.']
+    ]},
+  { id:'mars', name:'Mars', nickname:'The Red Planet 🔴', color:'radial-gradient(circle at 35% 35%, #ff9d7a, #d4502c 60%, #8f3018)',
+    dotSize:12, orbit:42, speed:38, relSize:0.53,
+    facts:[
+      ['🚄','<b>Speed:</b> Mars travels around the Sun at about <b>87,000 km/h</b>. A Mars year is almost <b>2 Earth years</b> long.'],
+      ['🏛️','<b>Named after</b> the Roman god of war, because of its fiery red color.'],
+      ['🟥','It looks red because its dirt is full of <b>rusty iron</b> — like a rusty old bike!'],
+      ['🏔️','It has the <b>tallest volcano</b> in the solar system — almost 3 times taller than Mount Everest.'],
+      ['🤖','Robot rovers from Earth are <b>driving on Mars right now</b>, looking for signs of ancient water.']
+    ]},
+  { id:'jupiter', name:'Jupiter', nickname:'The Giant King 👑', color:'radial-gradient(circle at 35% 35%, #ffe0b8, #d6a06a 50%, #a06a3c)',
+    dotSize:26, orbit:54, speed:90, relSize:11.2,
+    facts:[
+      ['🚄','<b>Speed:</b> it orbits the Sun at <b>47,000 km/h</b>, but spins SO fast that one day is only <b>10 hours</b> — the shortest day of any planet!'],
+      ['🏛️','<b>Named after</b> the KING of the Roman gods — a perfect name for the king-sized planet.'],
+      ['👑','The <b>biggest planet</b> — about 1,300 Earths could fit inside it!'],
+      ['🌀','Its Great Red Spot is a <b>giant storm</b> bigger than Earth that has raged for hundreds of years.'],
+      ['🌙','It has <b>more than 90 moons</b>! One of them, Ganymede, is bigger than Mercury.']
+    ]},
+  { id:'saturn', name:'Saturn', nickname:'Lord of the Rings 💍', color:'radial-gradient(circle at 35% 35%, #fff0c8, #e8cd8a 55%, #b89a5a)',
+    dotSize:22, orbit:66, speed:160, relSize:9.4, rings:true,
+    facts:[
+      ['🚄','<b>Speed:</b> Saturn cruises at about <b>35,000 km/h</b>. It is so far out that one trip around the Sun takes <b>29 Earth years</b>.'],
+      ['🏛️','<b>Named after</b> the Roman god of farming and time — Jupiter’s father in the old stories.'],
+      ['💍','Its rings are made of <b>billions of pieces of ice and rock</b> — some tiny, some as big as a house!'],
+      ['🛁','Saturn is so light and puffy that it would <b>float in a giant bathtub</b> (if you could find one big enough).'],
+      ['🌙','It has <b>more than 140 moons</b>. One moon, Titan, has lakes of liquid gas!']
+    ]},
+  { id:'uranus', name:'Uranus', nickname:'The Sideways Spinner 🤸', color:'radial-gradient(circle at 35% 35%, #d2f6f8, #7fd8de 60%, #4aa8b0)',
+    dotSize:18, orbit:78, speed:300, relSize:4,
+    facts:[
+      ['🚄','<b>Speed:</b> about <b>24,500 km/h</b> — so slow and so far that one Uranus year lasts <b>84 Earth years</b>.'],
+      ['🏛️','<b>Named after</b> the Greek god of the sky — the only planet with a Greek name instead of a Roman one!'],
+      ['🤸','It spins <b>lying on its side</b> — like a rolling ball instead of a spinning top! Even its rings go up-and-down instead of around.'],
+      ['🥶','An <b>ice giant</b> — one of the coldest planets, around −200°C. Brrr!'],
+      ['💎','Scientists think it might <b>rain diamonds</b> deep inside!']
+    ]},
+  { id:'neptune', name:'Neptune', nickname:'The Windy Blue One 🌬️', color:'radial-gradient(circle at 35% 35%, #9fb8ff, #3f5fd8 60%, #243a9c)',
+    dotSize:17, orbit:90, speed:580, relSize:3.9,
+    facts:[
+      ['🚄','<b>Speed:</b> the slowest traveler at <b>19,500 km/h</b> — one Neptune year lasts <b>165 Earth years</b>! Nobody could live one whole Neptune year.'],
+      ['🏛️','<b>Named after</b> the Roman god of the sea, for its deep ocean-blue color.'],
+      ['🌬️','It has the <b>fastest winds</b> in the solar system — faster than a jet plane!'],
+      ['🔵','Its blue color comes from a gas called <b>methane</b>.'],
+      ['🛰️','Only <b>one spacecraft</b> has ever visited it — Voyager 2, in 1989.']
+    ]}
+];
+
+const QUIZ = [
+  {q:'Which planet do we live on?', opts:['Mars','Earth','Jupiter','Venus'], a:1, why:'Yes! Earth is our home — the blue planet with oceans and life. 🌍'},
+  {q:'Which planet is the BIGGEST?', opts:['Saturn','Earth','Jupiter','Mercury'], a:2, why:'Jupiter is the giant king — 1,300 Earths could fit inside! 👑'},
+  {q:'Which planet travels FASTEST around the Sun?', opts:['Neptune','Mercury','Earth','Saturn'], a:1, why:'Mercury zooms at 170,000 km/h — that is why it is named after the speedy messenger god! 💨'},
+  {q:'Which planet has beautiful rings made of ice and rock?', opts:['Saturn','Mars','Venus','Mercury'], a:0, why:'Saturn’s rings are made of billions of icy chunks! 💍'},
+  {q:'How many stars are in OUR solar system?', opts:['Eight','Millions','Just one — the Sun','Zero'], a:2, why:'Just one! All eight planets share the same star: the Sun. ⭐'},
+  {q:'What happens during a SOLAR eclipse?', opts:['The Moon blocks the Sun','The Sun turns off','Earth stops spinning','The Moon melts'], a:0, why:'The Moon slides exactly between the Sun and Earth, and day turns dark for a few minutes! 🌑'},
+  {q:'Why does Mars look red?', opts:['It is very hot','It is covered in rusty dirt','It is made of lava','Aliens painted it'], a:1, why:'Mars dirt is full of rusty iron — like a rusty bike! 🔴'},
+  {q:'Which planet spins lying on its side?', opts:['Neptune','Earth','Uranus','Venus'], a:2, why:'Uranus rolls like a ball instead of spinning like a top! 🤸'},
+  {q:'What are the tiny stars you see at night?', opts:['Faraway suns','Holes in the sky','Tiny lamps','Pieces of the Moon'], a:0, why:'Each star is a faraway sun — and many have their own planets! 🌌'},
+  {q:'How long does sunlight take to reach Earth?', opts:['8 seconds','8 minutes','8 hours','8 days'], a:1, why:'About 8 minutes — light is the fastest thing there is! 💡'},
+  {q:'Which planet is the HOTTEST?', opts:['Mercury','Mars','Venus','Jupiter'], a:2, why:'Venus! Its thick clouds trap heat like a giant blanket. 🥵'},
+  {q:'Is it safe to look straight at the Sun during an eclipse?', opts:['Yes, totally','Only with special eclipse glasses','Yes, with sunglasses','Only on Tuesdays'], a:1, why:'Only special eclipse glasses protect your eyes — regular sunglasses are NOT enough! ⚠️'}
+];
+
+/* ================= STARS BACKGROUND ================= */
+const starsEl = document.getElementById('stars');
+for(let i=0;i<90;i++){
+  const s=document.createElement('div');
+  s.className='star';
+  const sz=Math.random()*2.4+0.6;
+  s.style.cssText='width:'+sz+'px;height:'+sz+'px;left:'+(Math.random()*100)+'%;top:'+(Math.random()*100)+'%;animation-delay:'+(Math.random()*3)+'s;animation-duration:'+(2+Math.random()*3)+'s';
+  starsEl.appendChild(s);
+}
+
+/* ================= ORBIT MAP ================= */
+const system=document.getElementById('system');
+const sunBtn=document.createElement('button');
+sunBtn.className='sun-core';
+sunBtn.setAttribute('aria-label','The Sun — tap to learn more');
+sunBtn.onclick=()=>openCard(BODIES[0]);
+system.appendChild(sunBtn);
+
+BODIES.slice(1).forEach(p=>{
+  const orbit=document.createElement('div');
+  orbit.className='orbit';
+  orbit.style.cssText='width:'+p.orbit+'%;height:'+p.orbit+'%;animation-duration:'+p.speed+'s';
+  const dot=document.createElement('button');
+  dot.className='planet-dot';
+  dot.style.cssText='width:'+p.dotSize+'px;height:'+p.dotSize+'px;background:'+p.color+';animation-duration:'+p.speed+'s';
+  dot.setAttribute('aria-label',p.name+' — tap to learn more');
+  if(p.rings){
+    const ring=document.createElement('span');
+    ring.style.cssText='position:absolute;top:50%;left:50%;width:170%;height:38%;border:2px solid #e8cd8a;border-radius:50%;transform:translate(-50%,-50%) rotate(-18deg);pointer-events:none';
+    dot.appendChild(ring);
+  }
+  dot.onclick=()=>openCard(p);
+  orbit.appendChild(dot);
+  system.appendChild(orbit);
+});
+
+/* ================= PLANET CARD ================= */
+const overlay=document.getElementById('overlay');
+const cardContent=document.getElementById('cardContent');
+let lastFocused=null;
+function openCard(p){
+  lastFocused=document.activeElement;
+  cardContent.innerHTML=
+    '<div class="art-holder">'+planetArt(p.id,116)+'</div>'
+    +'<h2>'+p.name+'</h2>'
+    +'<p class="nickname">'+p.nickname+'</p>'
+    +p.facts.map(f=>'<div class="factrow"><span class="emoji">'+f[0]+'</span><p>'+f[1]+'</p></div>').join('');
+  overlay.classList.add('show');
+  document.getElementById('closeCard').focus();
+}
+function closeCard(){
+  overlay.classList.remove('show');
+  if(lastFocused) lastFocused.focus();
+}
+document.getElementById('closeCard').onclick=closeCard;
+overlay.onclick=e=>{if(e.target===overlay)closeCard()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCard()});
+
+/* ================= SIZE LINEUP (realistic art, bodies to scale) ================= */
+const lineup=document.getElementById('lineup');
+const MAXPX=200;
+BODIES.slice(1).forEach(p=>{
+  const px=Math.max(8,(p.relSize/11.2)*MAXPX);
+  const w=document.createElement('div');
+  w.className='pwrap';
+  w.innerHTML=planetArt(p.id,px)+'<span class="pname">'+p.name+'</span>';
+  lineup.appendChild(w);
+});
+
+/* ================= TABS ================= */
+document.querySelectorAll('.tab').forEach(t=>{
+  t.onclick=()=>{
+    document.querySelectorAll('.tab').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false')});
+    t.classList.add('active');t.setAttribute('aria-selected','true');
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('show'));
+    document.getElementById('screen-'+t.dataset.screen).classList.add('show');
+    if(t.dataset.screen==='quiz' && !quizStarted) renderQuizStart();
+  };
+});
+
+/* ================= ECLIPSE SIMULATOR ================= */
+const ecStarsG=document.getElementById('ecStars');
+let starDots='';
+for(let i=0;i<40;i++){
+  starDots+='<circle cx="'+(Math.random()*720).toFixed(0)+'" cy="'+(Math.random()*320).toFixed(0)+'" r="'+(Math.random()*1.2+0.4).toFixed(1)+'" fill="#fdf6e3" opacity="'+(Math.random()*0.6+0.2).toFixed(2)+'"/>';
+}
+ecStarsG.innerHTML=starDots;
+
+const ecSlider=document.getElementById('ecSlider');
+const ecMoon=document.getElementById('ecMoon');
+const ecMoonRed=document.getElementById('ecMoonRed');
+const ecCone=document.getElementById('ecCone');
+const ecSpot=document.getElementById('ecSpot');
+const ecDim=document.getElementById('ecDim');
+const ecLabel=document.getElementById('ecLabel');
+const EX=560, EY=160, ORX=112, ORY=46;
+
+function ecUpdate(aDeg){
+  const a=aDeg*Math.PI/180;
+  const mx=EX+ORX*Math.cos(a), my=EY+ORY*Math.sin(a);
+  ecMoon.setAttribute('cx',mx); ecMoon.setAttribute('cy',my);
+  ecMoonRed.setAttribute('cx',mx); ecMoonRed.setAttribute('cy',my);
+
+  const d180=Math.abs(aDeg-180);
+  const solar=Math.max(0,(14-d180)/14);
+  ecCone.setAttribute('points', mx+','+(my-9)+' '+mx+','+(my+9)+' 540,168 540,152');
+  ecCone.setAttribute('opacity',(solar*0.85).toFixed(2));
+  ecSpot.setAttribute('opacity',solar.toFixed(2));
+  ecDim.setAttribute('opacity',(solar*0.3).toFixed(2));
+
+  const d0=Math.min(aDeg,360-aDeg);
+  const lunar=Math.max(0,(12-d0)/12);
+  ecMoonRed.setAttribute('opacity',(lunar*0.85).toFixed(2));
+
+  if(solar>0.55) ecLabel.textContent='🌑 SOLAR ECLIPSE! The Moon is blocking the Sun — day turns to night on Earth!';
+  else if(lunar>0.55) ecLabel.textContent='🔴 LUNAR ECLIPSE! The Moon is inside Earth’s shadow and glows red — a "Blood Moon"!';
+  else if(solar>0) ecLabel.textContent='Almost there… line the Moon up between the Sun and Earth!';
+  else if(lunar>0) ecLabel.textContent='Almost there… slide the Moon into Earth’s shadow!';
+  else ecLabel.textContent='Slide the Moon between the Sun and Earth… 👀';
+}
+ecSlider.addEventListener('input',()=>{stopPlay();ecUpdate(+ecSlider.value)});
+ecUpdate(90);
+
+let playing=false, rafId=null, ang=90;
+const playBtn=document.getElementById('ecPlay');
+function stopPlay(){playing=false;playBtn.textContent='▶ Auto-orbit';if(rafId)cancelAnimationFrame(rafId)}
+playBtn.onclick=()=>{
+  if(playing){stopPlay();return}
+  playing=true;playBtn.textContent='⏸ Pause';ang=+ecSlider.value;
+  const step=()=>{
+    if(!playing)return;
+    ang=(ang+0.5)%360;
+    ecSlider.value=ang;
+    ecUpdate(ang);
+    rafId=requestAnimationFrame(step);
+  };
+  rafId=requestAnimationFrame(step);
+};
+
+/* ================= QUIZ ================= */
+const quizbox=document.getElementById('quizbox');
+let qi=0, score=0, quizStarted=false;
+
+function renderQuizStart(){
+  quizStarted=true;
+  quizbox.innerHTML='<span class="badge">🧑‍🚀</span>'
+    +'<h2 style="margin-bottom:10px">Ready for the Space Quiz?</h2>'
+    +'<p style="color:var(--muted);font-weight:700">'+QUIZ.length+' questions. Can you become a Space Expert?</p>'
+    +'<button class="btn" onclick="startQuiz()">Blast off! 🚀</button>';
+}
+function startQuiz(){qi=0;score=0;renderQ()}
+function renderQ(){
+  const q=QUIZ[qi];
+  quizbox.innerHTML='<p class="quiz-progress">Question '+(qi+1)+' of '+QUIZ.length+' &nbsp;·&nbsp; ⭐ '+score+'</p>'
+    +'<p class="quiz-q">'+q.q+'</p>'
+    +'<div class="quiz-opts">'+q.opts.map((o,i)=>'<button class="opt" onclick="answer('+i+',this)">'+o+'</button>').join('')+'</div>'
+    +'<p class="quiz-feedback" id="fb"></p>';
+}
+function answer(i,btn){
+  const q=QUIZ[qi];
+  document.querySelectorAll('.opt').forEach(b=>b.disabled=true);
+  const fb=document.getElementById('fb');
+  if(i===q.a){btn.classList.add('correct');score++;fb.innerHTML='✅ '+q.why}
+  else{btn.classList.add('wrong');document.querySelectorAll('.opt')[q.a].classList.add('correct');fb.innerHTML='💡 '+q.why}
+  fb.innerHTML+='<br><button class="btn" onclick="'+(qi<QUIZ.length-1?'nextQ()':'endQuiz()')+'">'+(qi<QUIZ.length-1?'Next ▶':'See my score! 🏆')+'</button>';
+}
+function nextQ(){qi++;renderQ()}
+function endQuiz(){
+  let badge='🛰️',title='Space Cadet';
+  if(score>=QUIZ.length-1){badge='🏆';title='Space Expert!'}
+  else if(score>=QUIZ.length-4){badge='🚀';title='Star Pilot!'}
+  quizbox.innerHTML='<span class="badge">'+badge+'</span><h2>'+title+'</h2>'
+    +'<p class="score-big">⭐ '+score+' / '+QUIZ.length+'</p>'
+    +'<p style="color:var(--muted);font-weight:700">'+(score===QUIZ.length?'Perfect score! You know your solar system!':'Great flying! Explore the planets and try again!')+'</p>'
+    +'<button class="btn" onclick="startQuiz()">Play again 🔄</button>';
+}
+window.startQuiz=startQuiz;window.answer=answer;window.nextQ=nextQ;window.endQuiz=endQuiz;
+</script>
+</body>
+</html>
