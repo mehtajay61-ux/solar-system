@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only the host's Google account can see everyone's answers and the hat.
+    function isHost() {
+      return request.auth != null
+        && request.auth.token.email == 'PASTE_HOST_GMAIL'
+        && request.auth.token.email_verified == true;
+    }
+    function me(uid) { return request.auth != null && request.auth.uid == uid; }
+
+    // Each person's own list, trip idea and "slip pulled" ticks
+    match /entries/{uid} { allow read, write: if me(uid) || isHost(); }
+    // Each person's slip(s), handed out by the host's page
+    match /inbox/{uid}   { allow read: if me(uid) || isHost(); allow write: if isHost(); }
+    // The hat itself: host only
+    match /admin/{doc}   { allow read, write: if isHost(); }
+    // Public bits: is the hat full, who's in
+    match /config/{doc}  { allow read: if request.auth != null; allow write: if isHost(); }
+  }
+}
