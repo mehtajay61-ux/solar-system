@@ -2,6 +2,15 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mehta Merry Mayhem</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f3a2b">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Merry Mayhem">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Mehta Merry Mayhem: our family Secret Santa. Sat Dec 19, 5 PM at the Mehta home. $25 limit.">
+<script>window.__bip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.__bip=e;document.dispatchEvent(new Event('bip'))});</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
 <style>
@@ -81,6 +90,8 @@ input[type=text]{display:block;width:100%;margin-top:4px;font:16px Nunito,sans-s
 .empty{color:var(--mute);font-weight:700;padding:8px 0}
 .gate{border:3px solid var(--gold);border-radius:18px;padding:16px;margin-bottom:16px;background:color-mix(in srgb,var(--gold) 10%,var(--card))}.gate[hidden]{display:none}
 .who-am-i{font-weight:700;color:var(--mute);margin:0 0 12px}.linkbtn{background:none;border:0;color:var(--berry);font:800 15px Nunito,sans-serif;text-decoration:underline;cursor:pointer;min-height:44px}
+.install{display:flex;flex-wrap:wrap;align-items:center;gap:14px;background:linear-gradient(120deg,color-mix(in srgb,var(--teal) 16%,var(--card)),color-mix(in srgb,var(--magenta) 14%,var(--card)));border:2px solid var(--teal);border-radius:22px;padding:16px 18px}
+.install img{border-radius:16px;flex:none}.install>div{flex:1 1 220px}.install h3{margin:0}.install p{margin:2px 0 0}
 .banner{background:var(--gold);color:#2e2200;font-weight:800;text-align:center;padding:12px 16px}
 .boom{position:relative;overflow:hidden}
 .cf{position:absolute;left:50%;top:45%;width:9px;height:15px;border-radius:2px;background:var(--k);pointer-events:none;animation:cf 1.6s cubic-bezier(.2,.7,.3,1) forwards}
@@ -170,6 +181,12 @@ footer{text-align:center;color:var(--mute);padding:24px 16px 40px;font-size:14px
 </header>
 
 <main>
+<section class="band" id="installBand" hidden style="padding-bottom:0"><div class="wrap">
+  <div class="install"><img src="icon-192.png" alt="" width="64" height="64">
+    <div><h3>Put Merry Mayhem on your phone</h3><p class="mute" id="installHow">Add it to your home screen and it opens like an app.</p></div>
+    <button class="btn" id="installBtn" type="button" hidden>Add to home screen</button>
+    <button class="linkbtn" id="installX" type="button" aria-label="Hide this">Not now</button></div>
+</div></section>
 <section class="band"><div class="wrap">
   <h2>How it works</h2>
   <div class="rules">
@@ -460,6 +477,26 @@ else{
     }
   });
 }
+}
+</script>
+<script>
+{
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  let hidden=false;try{hidden=localStorage.getItem('mmm-install-x')==='1'}catch(e){}
+  const band=document.getElementById('installBand'),how=document.getElementById('installHow'),btn=document.getElementById('installBtn');
+  const ua=navigator.userAgent,ios=/iphone|ipad|ipod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\//i.test(ua);
+  const mobile=ios||/Android/i.test(ua);
+  const showBip=()=>{if(standalone||hidden)return;band.hidden=false;btn.hidden=false;how.textContent='Add it to your home screen and it opens like an app, with its own icon.'};
+  if(!standalone&&!hidden){
+    if(window.__bip)showBip();else document.addEventListener('bip',showBip);
+    if(inApp){band.hidden=false;how.textContent='You\u2019re inside another app\u2019s browser. Tap the \u22ee or share menu and choose \u201cOpen in Safari\u201d or \u201cOpen in Chrome\u201d first, then add it to your home screen.'}
+    else if(ios){band.hidden=false;how.textContent='In Safari, tap the Share button (the square with an arrow), then \u201cAdd to Home Screen\u201d.'}
+    else if(mobile){band.hidden=false;how.textContent='In Chrome, tap the \u22ee menu, then \u201cAdd to Home screen\u201d or \u201cInstall app\u201d.'}
+  }
+  btn.addEventListener('click',async()=>{const e=window.__bip;if(!e)return;e.prompt();try{await e.userChoice}catch(_){}window.__bip=null;band.hidden=true});
+  document.getElementById('installX').addEventListener('click',()=>{band.hidden=true;try{localStorage.setItem('mmm-install-x','1')}catch(e){}});
+  addEventListener('appinstalled',()=>{band.hidden=true});
 }
 </script>
 </body></html>
