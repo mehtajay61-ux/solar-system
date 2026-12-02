@@ -4,7 +4,7 @@ service cloud.firestore {
     // Only the host's Google account can see everyone's answers and the hat.
     function isHost() {
       return request.auth != null
-        && request.auth.token.email == 'PASTE_HOST_GMAIL'
+        && request.auth.token.email == 'mehtajay61@gmail.com'
         && request.auth.token.email_verified == true;
     }
     function me(uid) { return request.auth != null && request.auth.uid == uid; }
