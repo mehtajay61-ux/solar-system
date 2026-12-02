@@ -274,7 +274,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,still?0:ms));
 
 let db=null,uid=null,owner=false,canWrite=true;
 let cfg={},progress={done:[],picked:[]},inbox=null,mine=null,selected=new Set(),drafts={},dirty=false,saving=false;
-let entries={},inboxes={},draw=null,loaded={e:false,i:false,d:false};
+let entries={},inboxes={},draw=null,loaded={e:false,i:false,d:false},roster={};
 const opened=new Set();
 
 /* ---------- decorations ---------- */
@@ -295,6 +295,10 @@ const opened=new Set();
 function confetti(el){if(still)return;el.classList.add('boom');for(let i=0;i<40;i++){const s=document.createElement('i');s.className='cf';const a=Math.random()*Math.PI*2,d=90+Math.random()*170;
   s.style.cssText=`--k:${COLORS[i%6]};--x:${Math.cos(a)*d}px;--y:${Math.sin(a)*d+80}px;--r:${Math.random()*720-360}deg`;el.appendChild(s);setTimeout(()=>s.remove(),1700)}}
 
+async function writeRoster(){if(!db||!uid||!mine)return;const n=mine.names||{},p=mine.picked||{};
+  const r={done:ALL.filter(x=>n[x]&&Array.isArray(n[x].wish)&&n[x].wish.length),picked:ALL.filter(x=>p[x]),at:Date.now()};
+  if(canon({d:r.done,p:r.picked})===canon({d:(roster[uid]||{}).done||[],p:(roster[uid]||{}).picked||[]}))return;
+  try{await db.doc('roster/'+uid).set(r)}catch(_){}}
 const banner=t=>{const b=$('#banner');b.textContent=t;b.hidden=!t};
 const msg=(t,k)=>{const m=$('#msg');m.textContent=t;m.className='msg '+(k||'')};
 function ask(title,body){return new Promise(res=>{$('#mTitle').textContent=title;$('#mBody').textContent=body;$('#modal').hidden=false;
@@ -336,7 +340,7 @@ $('#save').addEventListener('click',async()=>{
   const now=Date.now(),body={names:{},picked:(mine&&mine.picked)||{},at:now};
   names.forEach(n=>{const d=drafts[n];body.names[n]={wish:d.wish.map(w=>w.trim()).filter(Boolean).slice(0,3),trip:isKid(n)?'':d.trip.trim(),at:now}});
   saving=true;$('#save').disabled=true;msg('Wrapping it up…','');
-  try{await db.doc('entries/'+uid).set(body);dirty=false;msg('Saved! The elves have your list.','ok');confetti($('#saveRow').parentElement)}
+  try{await db.doc('entries/'+uid).set(body);dirty=false;mine=body;await writeRoster();msg('Saved! The elves have your list.','ok');confetti($('#saveRow').parentElement)}
   catch(err){if(err&&err.code==='permission-denied'){msg('That didn\u2019t save. Sign out and sign in again, then retry.','err')}else msg('Couldn’t save just now. Try again in a moment.','err')}
   finally{saving=false;$('#save').disabled=false}
 });
@@ -368,11 +372,11 @@ let pulling=false;
 $('#mission').addEventListener('click',async e=>{
   const b=e.target.closest('.pull');if(!b||pulling)return;pulling=true;const card=b.closest('.pick'),from=card.dataset.f;
   card.classList.add('shaking');await wait(950);card.classList.remove('shaking');card.classList.add('open');opened.add(from);confetti(card);pulling=false;
-  if(db&&uid&&mine&&!(mine.picked||{})[from]&&canWrite){try{await db.doc('entries/'+uid).update({['picked.'+from]:true})}catch(_){}}
+  if(db&&uid&&mine&&!(mine.picked||{})[from]&&canWrite){try{await db.doc('entries/'+uid).update({['picked.'+from]:true});mine={...mine,picked:{...(mine.picked||{}),[from]:true}};await writeRoster()}catch(_){}}
 });
 
 function renderWho(){
-  const done=new Set(progress.done||[]),pk=new Set(progress.picked||[]);
+  const done=new Set(progress.done||[]),pk=new Set(progress.picked||[]);for(const r of Object.values(roster)){(r.done||[]).forEach(x=>ALL.includes(x)&&done.add(x));(r.picked||[]).forEach(x=>ALL.includes(x)&&pk.add(x))}
   $('#who').innerHTML=ALL.map(n=>`<span class="${done.has(n)?'in':''}${pk.has(n)?' pk':''}" style="--c:${famOf(n).c}">${n}${done.has(n)?' ✓':''}</span>`).join('');
   $('#whoCount').textContent=`${done.size} of ${ALL.length} lists are in`+(cfg.drawn?` · ${pk.size} slips pulled from the hat.`:'.');
 }
@@ -460,7 +464,7 @@ else{
     if(started)return;started=true;
     uid=u.uid;owner=!!u.email&&u.email.toLowerCase()===HOST_EMAIL.toLowerCase();db=fdb;
     $('#gate').hidden=true;$('#whoami').hidden=false;
-    $('#whoami').innerHTML=(u.isAnonymous?'Joined as a guest on this device.':'Signed in as '+esc(u.email||u.displayName||'you')+(owner?' (host)':'')+'.')+' <button class="linkbtn" id="out" type="button">Sign out</button>';
+    $('#whoami').innerHTML=(u.isAnonymous?'Joined as a guest on this device'+(HOST_EMAIL?' (host? tap Sign out, then Host sign-in)':'')+'.':'Signed in as '+esc(u.email||u.displayName||'you')+(owner?' (host)':'')+'.')+' <button class="linkbtn" id="out" type="button">Sign out</button>';
     $('#hostLogin').hidden=true;
     renderPicker();renderAll();
     const timer=setTimeout(()=>banner('Can\u2019t reach the party list yet. Check your connection and keep this page open.'),10000);
@@ -468,12 +472,14 @@ else{
     const fail=()=>clearTimeout(timer);
     db.doc('config/game').onSnapshot(s=>{if(!s.metadata.fromCache)ok();cfg=s.exists?s.data():{};renderAll();scheduleSync()},fail);
     db.doc('config/progress').onSnapshot(s=>{const v=s.exists?s.data():{};progress={done:Array.isArray(v.done)?v.done:[],picked:Array.isArray(v.picked)?v.picked:[]};renderWho()},fail);
-    db.doc('entries/'+uid).onSnapshot(s=>{if(s.exists)loadMine(s.data())},fail);
+    db.collection('roster').onSnapshot(s=>{roster={};s.docs.forEach(x=>roster[x.id]=x.data());renderWho()},fail);
+    db.doc('entries/'+uid).onSnapshot(s=>{if(s.exists){loadMine(s.data());writeRoster()}},fail);
     db.doc('inbox/'+uid).onSnapshot(s=>{inbox=s.exists?s.data():null;renderMission()},fail);
+    const failH=e=>{fail();$('#sync').textContent='Couldn\u2019t load everyone\u2019s lists ('+((e&&e.code)||'error')+'). Check the Firestore rules are published.'};
     if(owner){
-      db.collection('entries').onSnapshot(s=>{entries={};s.docs.forEach(x=>entries[x.id]=x.data());loaded.e=true;renderHost();scheduleSync()},fail);
-      db.collection('inbox').onSnapshot(s=>{inboxes={};s.docs.forEach(x=>inboxes[x.id]=x.data());loaded.i=true;scheduleSync()},fail);
-      db.doc('admin/draw').onSnapshot(s=>{draw=s.exists?s.data():null;loaded.d=true;renderHost();scheduleSync()},fail);
+      db.collection('entries').onSnapshot(s=>{entries={};s.docs.forEach(x=>entries[x.id]=x.data());loaded.e=true;renderHost();scheduleSync()},failH);
+      db.collection('inbox').onSnapshot(s=>{inboxes={};s.docs.forEach(x=>inboxes[x.id]=x.data());loaded.i=true;scheduleSync()},failH);
+      db.doc('admin/draw').onSnapshot(s=>{draw=s.exists?s.data():null;loaded.d=true;renderHost();scheduleSync()},failH);
     }
   });
 }
