@@ -220,6 +220,7 @@ footer{text-align:center;color:var(--mute);padding:24px 16px 40px;font-size:14px
   <h2>Who's in?</h2>
   <p class="mute" id="whoCount">Lists show up here as people finish.</p>
   <div class="who" id="who"></div>
+  <p class="legend" id="diag" style="font-weight:800"></p>
   <p class="legend">Filled colour = list is in · gold ring = slip pulled from the hat</p>
 </div></section>
 
@@ -274,6 +275,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,still?0:ms));
 
 let db=null,uid=null,owner=false,canWrite=true;
 let cfg={},progress={done:[],picked:[]},inbox=null,mine=null,selected=new Set(),drafts={},dirty=false,saving=false;
+let diag={state:'Not signed in. Sign in above to see who\u2019s in.',errs:{}};const showDiag=()=>{const e=Object.entries(diag.errs).map(([k,v])=>k+': '+v).join(' · ');$('#diag').textContent=diag.state+(e?' Problem loading '+e+'.':'')};
 let entries={},inboxes={},draw=null,loaded={e:false,i:false,d:false},roster={};
 const opened=new Set();
 
@@ -445,7 +447,7 @@ async function sync(){
 
 /* ---------- start ---------- */
 const renderAll=()=>{renderMission();renderWho();renderHost()};
-renderPicker();renderForms();renderAll();
+renderPicker();renderForms();renderAll();showDiag();
 const configured=!String(FIREBASE_CONFIG.apiKey).startsWith('PASTE');
 if(!configured){banner('Almost ready: this site isn\u2019t connected to its database yet.');$('#gate').hidden=true}
 else{
@@ -470,14 +472,16 @@ else{
     const timer=setTimeout(()=>banner('Can\u2019t reach the party list yet. Check your connection and keep this page open.'),10000);
     const ok=()=>{clearTimeout(timer);if($('#banner').textContent.startsWith('Can\u2019t reach'))banner('')};
     const fail=()=>clearTimeout(timer);
+    const ff=tag=>e=>{fail();diag.errs[tag]=(e&&e.code)||'error';showDiag()};
+    diag.state=(u.isAnonymous?'Signed in as a guest':'Signed in as '+(u.email||'Google user'))+(owner?' (host)':'')+'.';showDiag();
     db.doc('config/game').onSnapshot(s=>{if(!s.metadata.fromCache)ok();cfg=s.exists?s.data():{};renderAll();scheduleSync()},fail);
-    db.doc('config/progress').onSnapshot(s=>{const v=s.exists?s.data():{};progress={done:Array.isArray(v.done)?v.done:[],picked:Array.isArray(v.picked)?v.picked:[]};renderWho()},fail);
-    db.collection('roster').onSnapshot(s=>{roster={};s.docs.forEach(x=>roster[x.id]=x.data());renderWho()},fail);
+    db.doc('config/progress').onSnapshot(s=>{const v=s.exists?s.data():{};progress={done:Array.isArray(v.done)?v.done:[],picked:Array.isArray(v.picked)?v.picked:[]};renderWho()},ff('progress'));
+    db.collection('roster').onSnapshot(s=>{roster={};s.docs.forEach(x=>roster[x.id]=x.data());delete diag.errs.roster;diag.rc=s.docs.length;renderWho();showDiag()},ff('roster'));
     db.doc('entries/'+uid).onSnapshot(s=>{if(s.exists){loadMine(s.data());writeRoster()}},fail);
     db.doc('inbox/'+uid).onSnapshot(s=>{inbox=s.exists?s.data():null;renderMission()},fail);
-    const failH=e=>{fail();$('#sync').textContent='Couldn\u2019t load everyone\u2019s lists ('+((e&&e.code)||'error')+'). Check the Firestore rules are published.'};
+    const failH=e=>{fail();diag.errs.lists=(e&&e.code)||'error';showDiag();$('#sync').textContent='Couldn\u2019t load everyone\u2019s lists ('+((e&&e.code)||'error')+'). Check the Firestore rules are published.'};
     if(owner){
-      db.collection('entries').onSnapshot(s=>{entries={};s.docs.forEach(x=>entries[x.id]=x.data());loaded.e=true;renderHost();scheduleSync()},failH);
+      db.collection('entries').onSnapshot(s=>{entries={};s.docs.forEach(x=>entries[x.id]=x.data());loaded.e=true;diag.state='Signed in as host. '+s.docs.length+' people have saved lists.';showDiag();renderHost();scheduleSync()},failH);
       db.collection('inbox').onSnapshot(s=>{inboxes={};s.docs.forEach(x=>inboxes[x.id]=x.data());loaded.i=true;scheduleSync()},failH);
       db.doc('admin/draw').onSnapshot(s=>{draw=s.exists?s.data():null;loaded.d=true;renderHost();scheduleSync()},failH);
     }
