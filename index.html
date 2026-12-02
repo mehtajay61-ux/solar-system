@@ -275,7 +275,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,still?0:ms));
 
 let db=null,uid=null,owner=false,canWrite=true;
 let cfg={},progress={done:[],picked:[]},inbox=null,mine=null,selected=new Set(),drafts={},dirty=false,saving=false;
-let diag={state:'Not signed in. Sign in above to see who\u2019s in.',errs:{}};const showDiag=()=>{const e=Object.entries(diag.errs).map(([k,v])=>k+': '+v).join(' · ');$('#diag').textContent=diag.state+(e?' Problem loading '+e+'.':'')};
+let diag={state:'Loading who\u2019s in\u2026',errs:{}};const showDiag=()=>{const e=Object.entries(diag.errs).map(([k,v])=>k+': '+v).join(' · ');$('#diag').textContent=diag.state+(e?' Problem loading '+e+'.':'')};
 let entries={},inboxes={},draw=null,loaded={e:false,i:false,d:false},roster={};
 const opened=new Set();
 
@@ -342,7 +342,7 @@ $('#save').addEventListener('click',async()=>{
   const now=Date.now(),body={names:{},picked:(mine&&mine.picked)||{},at:now};
   names.forEach(n=>{const d=drafts[n];body.names[n]={wish:d.wish.map(w=>w.trim()).filter(Boolean).slice(0,3),trip:isKid(n)?'':d.trip.trim(),at:now}});
   saving=true;$('#save').disabled=true;msg('Wrapping it up…','');
-  try{await db.doc('entries/'+uid).set(body);dirty=false;mine=body;await writeRoster();msg('Saved! The elves have your list.','ok');confetti($('#saveRow').parentElement)}
+  try{await db.doc('entries/'+uid).set(body);dirty=false;mine=body;dispatchEvent(new Event('mmm-joined'));await writeRoster();msg('Saved! The elves have your list.','ok');confetti($('#saveRow').parentElement)}
   catch(err){if(err&&err.code==='permission-denied'){msg('That didn\u2019t save. Sign out and sign in again, then retry.','err')}else msg('Couldn’t save just now. Try again in a moment.','err')}
   finally{saving=false;$('#save').disabled=false}
 });
@@ -455,29 +455,32 @@ else{
   const wrap=s=>({id:s.id,exists:s.exists(),data:()=>s.data(),metadata:s.metadata});
   const fdb={doc:p=>{const r=doc(fs,p);return{set:d=>setDoc(r,d),update:d=>updateDoc(r,d),delete:()=>deleteDoc(r),onSnapshot:(n,e)=>onSnapshot(r,s=>n(wrap(s)),e)}},
     collection:p=>{const r=collection(fs,p);return{onSnapshot:(n,e)=>onSnapshot(r,s=>n({docs:s.docs.map(wrap)}),e)}}};
-  let started=false;
-  const google=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider());if(started)location.reload()}catch(e){banner(e&&e.code==='auth/popup-blocked'?'Your browser blocked the Google window. Allow pop-ups, or join without an account.':'Google sign-in didn\u2019t work here. Try opening the link in Safari or Chrome, or join without an account.')}};
+  let started=false,autoTried=false;
+  const JK='mmm-joined',joined=()=>{try{return localStorage.getItem(JK)==='1'}catch(e){return false}},setJoined=()=>{try{localStorage.setItem(JK,'1')}catch(e){}};
+  const showJoined=()=>{$('#gate').hidden=true;$('#whoami').hidden=false};
+  addEventListener('mmm-joined',()=>{setJoined();showJoined()});
+  const google=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider());setJoined();if(started)location.reload()}catch(e){banner(e&&e.code==='auth/popup-blocked'?'Your browser blocked the Google window. Allow pop-ups, or join without an account.':'Google sign-in didn\u2019t work here. Try opening the link in Safari or Chrome, or join without an account.')}};
   $('#gGoogle').addEventListener('click',google);
   $('#hostLogin').addEventListener('click',google);
-  $('#gGuest').addEventListener('click',async()=>{try{await signInAnonymously(auth)}catch(e){banner('Couldn\u2019t join just now. Check your connection and try again.')}});
-  $('#whoami').addEventListener('click',async e=>{if(e.target.id==='out'){await signOut(auth);location.reload()}});
+  $('#gGuest').addEventListener('click',async()=>{setJoined();if(auth.currentUser){showJoined();return}try{await signInAnonymously(auth)}catch(e){banner('Couldn\u2019t join just now. Check your connection and try again.')}});
+  $('#whoami').addEventListener('click',async e=>{if(e.target.id==='out'){try{localStorage.removeItem(JK)}catch(_){}await signOut(auth);location.reload()}});
   onAuthStateChanged(auth,u=>{
-    if(!u){$('#gate').hidden=false;$('#whoami').hidden=true;return}
+    if(!u){$('#gate').hidden=false;$('#whoami').hidden=true;if(!autoTried){autoTried=true;signInAnonymously(auth).catch(()=>{})}return}
     if(started)return;started=true;
     uid=u.uid;owner=!!u.email&&u.email.toLowerCase()===HOST_EMAIL.toLowerCase();db=fdb;
-    $('#gate').hidden=true;$('#whoami').hidden=false;
-    $('#whoami').innerHTML=(u.isAnonymous?'Joined as a guest on this device'+(HOST_EMAIL?' (host? tap Sign out, then Host sign-in)':'')+'.':'Signed in as '+esc(u.email||u.displayName||'you')+(owner?' (host)':'')+'.')+' <button class="linkbtn" id="out" type="button">Sign out</button>';
-    $('#hostLogin').hidden=true;
+    const viewer=u.isAnonymous&&!joined();$('#gate').hidden=!viewer;$('#whoami').hidden=viewer;
+    $('#whoami').innerHTML=(u.isAnonymous?'Joined as a guest on this device.':'Signed in as '+esc(u.email||u.displayName||'you')+(owner?' (host)':'')+'.')+' <button class="linkbtn" id="out" type="button">Sign out</button>';
+    $('#hostLogin').hidden=!u.isAnonymous;
     renderPicker();renderAll();
     const timer=setTimeout(()=>banner('Can\u2019t reach the party list yet. Check your connection and keep this page open.'),10000);
     const ok=()=>{clearTimeout(timer);if($('#banner').textContent.startsWith('Can\u2019t reach'))banner('')};
     const fail=()=>clearTimeout(timer);
     const ff=tag=>e=>{fail();diag.errs[tag]=(e&&e.code)||'error';showDiag()};
-    diag.state=(u.isAnonymous?'Signed in as a guest':'Signed in as '+(u.email||'Google user'))+(owner?' (host)':'')+'.';showDiag();
+    diag.state=(u.isAnonymous?'Viewing as a guest':'Signed in as '+(u.email||'Google user'))+(owner?' (host)':'')+'.';showDiag();
     db.doc('config/game').onSnapshot(s=>{if(!s.metadata.fromCache)ok();cfg=s.exists?s.data():{};renderAll();scheduleSync()},fail);
     db.doc('config/progress').onSnapshot(s=>{const v=s.exists?s.data():{};progress={done:Array.isArray(v.done)?v.done:[],picked:Array.isArray(v.picked)?v.picked:[]};renderWho()},ff('progress'));
     db.collection('roster').onSnapshot(s=>{roster={};s.docs.forEach(x=>roster[x.id]=x.data());delete diag.errs.roster;diag.rc=s.docs.length;renderWho();showDiag()},ff('roster'));
-    db.doc('entries/'+uid).onSnapshot(s=>{if(s.exists){loadMine(s.data());writeRoster()}},fail);
+    db.doc('entries/'+uid).onSnapshot(s=>{if(s.exists){dispatchEvent(new Event('mmm-joined'));loadMine(s.data());writeRoster()}},fail);
     db.doc('inbox/'+uid).onSnapshot(s=>{inbox=s.exists?s.data():null;renderMission()},fail);
     const failH=e=>{fail();diag.errs.lists=(e&&e.code)||'error';showDiag();$('#sync').textContent='Couldn\u2019t load everyone\u2019s lists ('+((e&&e.code)||'error')+'). Check the Firestore rules are published.'};
     if(owner){
