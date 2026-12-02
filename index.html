@@ -173,7 +173,7 @@ footer{text-align:center;color:var(--mute);padding:24px 16px 40px;font-size:14px
 <section class="band"><div class="wrap">
   <h2>How it works</h2>
   <div class="rules">
-    <div class="rule"><span class="num">1</span><h3>Find your name</h3><p>Tap your name in your family's box. Your kids come along automatically.</p></div>
+    <div class="rule"><span class="num">1</span><h3>Find your name</h3><p>Tap your name in your family's box. Parents: then tap your kids' names to add their lists.</p></div>
     <div class="rule"><span class="num">2</span><h3>Make a wishlist</h3><p>Up to 3 gift ideas, each $25 or less. Parents fill in the kids' lists.</p></div>
     <div class="rule"><span class="num">3</span><h3>Name a dream trip</h3><p>Adults only: where should the whole gang go next? The host counts the votes.</p></div>
     <div class="rule"><span class="num">4</span><h3>Pull from the hat</h3><p>Once the host fills the hat, tap it and pull your slip. Parents pull for their kids.</p></div>
@@ -289,7 +289,7 @@ function renderPicker(){
   $('#fams').innerHTML=FAMS.map(f=>`<div class="fam" style="--c:${f.c}"><div class="famname">${f.name}</div><div class="chips">
     ${f.adults.map(n=>`<button type="button" class="chip${selected.has(n)?' on':''}" data-n="${n}" aria-pressed="${selected.has(n)}">${n}</button>`).join('')}
     ${f.kids.map(n=>`<button type="button" class="chip kid${selected.has(n)?' on':''}" data-n="${n}" aria-pressed="${selected.has(n)}" aria-disabled="${!kidAllowed(n)}">${n}</button>`).join('')}</div>
-    ${f.kids.length?`<div class="hint">Kids are filled in by ${f.adults.join(' or ')}</div>`:''}</div>`).join('');
+    ${f.kids.length?`<div class="hint">${f.kids.some(kidAllowed)?'Tap a kid\u2019s name to add their list.':'Kids unlock when '+f.adults.join(' or ')+' taps their own name.'}</div>`:''}</div>`).join('');
 }
 function renderForms(){
   const names=ALL.filter(n=>selected.has(n));
@@ -304,7 +304,7 @@ $('#fams').addEventListener('click',e=>{
   const c=e.target.closest('.chip');if(!c)return;const n=c.dataset.n,f=famOf(n);
   if(isKid(n)){if(!kidAllowed(n))return msg(`Only ${f.adults.join(' or ')} can fill in for ${n}. Tap your own name first.`,'err');selected.has(n)?selected.delete(n):selected.add(n)}
   else if(selected.has(n)){selected.delete(n);if(!owner&&!f.adults.some(a=>selected.has(a)))f.kids.forEach(k=>selected.delete(k))}
-  else{selected.add(n);f.kids.forEach(k=>selected.add(k))}
+  else selected.add(n)
   dirty=true;renderPicker();renderForms();msg('Not saved yet','');
 });
 $('#forms').addEventListener('input',e=>{
