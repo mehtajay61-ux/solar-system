@@ -117,6 +117,8 @@ input[type=text]{display:block;width:100%;margin-top:4px;font:16px Nunito,sans-s
 /* who's in */
 .who{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .who span{padding:6px 14px;border-radius:99px;font-weight:800;border:2px solid var(--c);color:var(--mute);background:var(--card)}
+.who span.out{opacity:.45;text-decoration:line-through;border-style:dashed}.chip.outc{opacity:.45;text-decoration:line-through}
+.coming{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.coming button{min-height:40px;padding:6px 14px;border-radius:99px;border:2px solid var(--c);background:var(--c);color:#fff;font:800 15px Nunito,sans-serif;cursor:pointer}.coming button.no{background:var(--card);color:var(--mute);text-decoration:line-through;border-style:dashed}
 .who span.in{background:var(--c);color:#fff}.who span.pk{box-shadow:0 0 0 3px var(--gold)}
 .legend{font-size:14px;color:var(--mute);margin-top:10px}
 /* host */
@@ -229,8 +231,9 @@ footer{text-align:center;color:var(--mute);padding:24px 16px 40px;font-size:14px
   <p class="mute">Only you can see this part: every list, every trip idea and the hat.</p>
   <div class="stats" id="stats"></div>
   <div class="grid2">
+    <div class="card" style="grid-column:1/-1"><h3>Who's coming?</h3><p class="mute">Tap a name to mark them as not coming. They're left out of the hat. Tap again to add them back.</p><div class="coming" id="coming"></div><p id="comingNote" class="mute"></p></div>
     <div class="card"><h3>The hat</h3>
-      <p class="mute" id="drawState">Fill the hat once most lists are in. All 16 names go in one hat, and nobody can get themselves or their own family.</p>
+      <p class="mute" id="drawState">Fill the hat once most lists are in. Everyone who's coming goes in one hat, and nobody can get themselves or their own family.</p>
       <div class="row"><button class="btn" id="draw" type="button">Fill the hat</button><button class="btn ghost" id="undo" type="button" hidden>Empty the hat</button></div>
       <p class="mute" id="sync" style="margin-top:10px"></p>
     </div>
@@ -307,11 +310,12 @@ function ask(title,body){return new Promise(res=>{$('#mTitle').textContent=title
   const done=v=>{$('#modal').hidden=true;$('#mYes').onclick=$('#mNo').onclick=null;res(v)};$('#mYes').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
 
 /* ---------- your list ---------- */
+const OUT=()=>new Set((Array.isArray(cfg.out)?cfg.out:[]).filter(n=>ALL.includes(n)));const IN=()=>{const o=OUT();return ALL.filter(n=>!o.has(n))};
 const kidAllowed=k=>owner||famOf(k).adults.some(a=>selected.has(a));
 function renderPicker(){
   $('#fams').innerHTML=FAMS.map(f=>`<div class="fam" style="--c:${f.c}"><div class="famname">${f.name}</div><div class="chips">
-    ${f.adults.map(n=>`<button type="button" class="chip${selected.has(n)?' on':''}" data-n="${n}" aria-pressed="${selected.has(n)}">${n}</button>`).join('')}
-    ${f.kids.map(n=>`<button type="button" class="chip kid${selected.has(n)?' on':''}" data-n="${n}" aria-pressed="${selected.has(n)}" aria-disabled="${!kidAllowed(n)}">${n}</button>`).join('')}</div>
+    ${f.adults.map(n=>`<button type="button" class="chip${selected.has(n)?' on':''}${OUT().has(n)?' outc':''}" data-n="${n}" aria-pressed="${selected.has(n)}">${n}</button>`).join('')}
+    ${f.kids.map(n=>`<button type="button" class="chip kid${selected.has(n)?' on':''}${OUT().has(n)?' outc':''}" data-n="${n}" aria-pressed="${selected.has(n)}" aria-disabled="${!kidAllowed(n)}">${n}</button>`).join('')}</div>
     ${f.kids.length?`<div class="hint">${f.kids.some(kidAllowed)?'Tap a kid\u2019s name to add their list.':'Kids unlock when '+f.adults.join(' or ')+' taps their own name.'}</div>`:''}</div>`).join('');
 }
 function renderForms(){
@@ -379,8 +383,9 @@ $('#mission').addEventListener('click',async e=>{
 
 function renderWho(){
   const done=new Set(progress.done||[]),pk=new Set(progress.picked||[]);for(const r of Object.values(roster)){(r.done||[]).forEach(x=>ALL.includes(x)&&done.add(x));(r.picked||[]).forEach(x=>ALL.includes(x)&&pk.add(x))}
-  $('#who').innerHTML=ALL.map(n=>`<span class="${done.has(n)?'in':''}${pk.has(n)?' pk':''}" style="--c:${famOf(n).c}">${n}${done.has(n)?' ✓':''}</span>`).join('');
-  $('#whoCount').textContent=`${done.size} of ${ALL.length} lists are in`+(cfg.drawn?` · ${pk.size} slips pulled from the hat.`:'.');
+  const o=OUT(),act=IN();
+  $('#who').innerHTML=ALL.map(n=>o.has(n)?`<span class="out" style="--c:${famOf(n).c}">${n} (can\u2019t make it)</span>`:`<span class="${done.has(n)?'in':''}${pk.has(n)?' pk':''}" style="--c:${famOf(n).c}">${n}${done.has(n)?' \u2713':''}</span>`).join('');
+  $('#whoCount').textContent=`${act.filter(n=>done.has(n)).length} of ${act.length} lists are in`+(cfg.drawn?` · ${act.filter(n=>pk.has(n)).length} slips pulled from the hat.`:'.');
 }
 
 /* ---------- host ---------- */
@@ -395,34 +400,43 @@ function merge(){
 }
 function renderHost(){
   if(!owner)return;$('#host').hidden=false;
-  const {merged,claims,picked}=merge();const lists=ALL.filter(n=>merged[n]&&merged[n].wish.length).length;const trips=ADULTS.filter(n=>merged[n]&&merged[n].trip).length;
-  $('#stats').innerHTML=`<div class="stat"><b>${lists}/${ALL.length}</b>lists in</div><div class="stat"><b>${trips}/${ADULTS.length}</b>trip ideas</div><div class="stat"><b>${cfg.drawn?picked.size+'/'+ALL.length:'Empty'}</b>${cfg.drawn?'slips pulled':'the hat'}</div>`;
+  const {merged,claims,picked}=merge();const o=OUT(),act=IN(),actA=ADULTS.filter(n=>!o.has(n));const lists=act.filter(n=>merged[n]&&merged[n].wish.length).length;const trips=actA.filter(n=>merged[n]&&merged[n].trip).length;
+  $('#stats').innerHTML=`<div class="stat"><b>${act.length}</b>coming</div><div class="stat"><b>${lists}/${act.length}</b>lists in</div><div class="stat"><b>${trips}/${actA.length}</b>trip ideas</div><div class="stat"><b>${cfg.drawn?act.filter(n=>picked.has(n)).length+'/'+act.length:'Empty'}</b>${cfg.drawn?'slips pulled':'the hat'}</div>`;
+  const stale=cfg.drawn&&draw&&draw.pairs&&(act.some(n=>!draw.pairs[n])||Object.keys(draw.pairs).some(n=>o.has(n)||o.has(draw.pairs[n])));
+  $('#coming').innerHTML=ALL.map(n=>`<button type="button" data-n="${n}" class="${o.has(n)?'no':''}" style="--c:${famOf(n).c}" aria-pressed="${!o.has(n)}">${n}</button>`).join('');
+  $('#comingNote').textContent=stale?'The guest list changed since the hat was filled. Tap \u201cReshuffle the hat\u201d so nobody is matched with someone who isn\u2019t coming.':(o.size?o.size+' not coming: '+[...o].join(', ')+'.':'Everyone is coming. Tap a name if someone can\u2019t make it.');
+  $('#comingNote').className=stale?'warn':'mute';
   const t={};ADULTS.forEach(n=>{const s=merged[n]&&merged[n].trip.trim();if(!s)return;const k=s.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();(t[k]=t[k]||{label:s,who:[]}).who.push(n)});
   const tl=Object.values(t).sort((a,b)=>b.who.length-a.who.length),mx=tl.length?tl[0].who.length:1;
   $('#trips').innerHTML=tl.length?tl.map(x=>`<div class="bar"><div class="t"><span>${esc(x.label)}</span><span>${x.who.length} vote${x.who.length>1?'s':''}</span></div><div class="f"><i style="width:${Math.round(x.who.length/mx*100)}%"></i></div><small>${x.who.join(', ')}</small></div>`).join(''):'<p class="empty">No trip ideas yet.</p>';
-  $('#all').innerHTML=ALL.map(n=>{const m=merged[n];const dup=!isKid(n)&&(claims[n]||[]).length>1;
+  $('#all').innerHTML=act.map(n=>{const m=merged[n];const dup=!isKid(n)&&(claims[n]||[]).length>1;
     return `<tr><td><b style="color:${famOf(n).c}">${n}</b>${isKid(n)?' <span class="tag">kid</span>':''}${dup?'<br><span class="warn">Claimed by 2+ people (newest shown)</span>':''}</td><td>${m&&m.wish.length?m.wish.map(esc).join('<br>'):'<span class="mute">Waiting…</span>'}</td><td>${isKid(n)?'<span class="mute">n/a</span>':m&&m.trip?esc(m.trip):'<span class="mute">Waiting…</span>'}</td><td>${picked.has(n)?'Yes':'<span class="mute">Not yet</span>'}</td></tr>`}).join('');
   const p=draw&&draw.pairs;
   $('#pairs').innerHTML=p?'<ul>'+ALL.filter(n=>p[n]).map(n=>`<li><b>${n}</b> → ${esc(p[n])}</li>`).join('')+'</ul>':'The hat is empty.';
   $('#draw').textContent=cfg.drawn?'Reshuffle the hat':'Fill the hat';$('#undo').hidden=!cfg.drawn;
-  const missing=ALL.filter(n=>!claims[n]);
+  const missing=act.filter(n=>!claims[n]);
   $('#drawState').textContent=cfg.drawn?`The hat is full. Nobody can get themselves or their own family.${missing.length?' Not joined yet: '+missing.join(', ')+'. Their slips arrive once they save a list and you open this page.':''}`
-    :(lists<ALL.length?`${ALL.length-lists} lists still missing. You can fill the hat now; late joiners get their slip the next time you open this page.`:'Everyone’s in. Fill the hat!');
+    :(lists<act.length?`${act.length-lists} lists still missing. You can fill the hat now; late joiners get their slip the next time you open this page.`:'Everyone’s in. Fill the hat!');
 }
-function shuffleOnce(){const a=[...ALL],r=new Uint32Array(a.length);crypto.getRandomValues(r);for(let i=a.length-1;i>0;i--){const j=r[i]%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
-function makePairs(){for(let t=0;t<20000;t++){const to=shuffleOnce();if(ALL.every((n,i)=>house(n)!==house(to[i]))){const p={};ALL.forEach((n,i)=>p[n]=to[i]);return p}}return null}
+function shuffleOnce(L){const a=[...L],r=new Uint32Array(a.length);crypto.getRandomValues(r);for(let i=a.length-1;i>0;i--){const j=r[i]%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function makePairs(){const L=IN();if(L.length<2)return null;for(let t=0;t<50000;t++){const to=shuffleOnce(L);if(L.every((n,i)=>house(n)!==house(to[i]))){const p={};L.forEach((n,i)=>p[n]=to[i]);return p}}return null}
+/* clear everyone's 'slip pulled' ticks so they pull again after a reshuffle */
+async function clearPulls(){for(const [u,e] of Object.entries(entries)){if(e&&e.picked&&Object.keys(e.picked).length){try{await db.doc('entries/'+u).update({picked:{}})}catch(_){}}}
+  for(const [u,r] of Object.entries(roster)){if(r&&Array.isArray(r.picked)&&r.picked.length){try{await db.doc('roster/'+u).update({picked:[]})}catch(_){}}}}
 $('#draw').addEventListener('click',async()=>{
   if(!db||!owner)return;const {picked}=merge();
   if(cfg.drawn&&!await ask('Reshuffle the hat?',picked.size?`${picked.size} people already pulled a slip. They'll all get a new name.`:'Everyone gets a new name.'))return;
-  if(!cfg.drawn&&!await ask('Fill the hat?','All 16 names go in one hat. Nobody can get themselves or their own family. You can reshuffle later.'))return;
-  const pairs=makePairs();if(!pairs){$('#sync').textContent='Couldn’t make a fair draw. Try again.';return}
-  try{await db.doc('admin/draw').set({pairs,at:Date.now()});await db.doc('config/game').set({drawn:true,at:Date.now()});confetti($('#draw').closest('.card'))}
+  if(!cfg.drawn&&!await ask('Fill the hat?',IN().length+' names go in one hat. Nobody can get themselves or their own family. You can reshuffle later.'))return;
+  const pairs=makePairs();if(!pairs){$('#sync').textContent='Couldn’t make a fair draw with this guest list. Try again.';return}
+  try{$('#sync').textContent='Shuffling\u2026';await db.doc('admin/draw').set({pairs,at:Date.now()});await clearPulls();await db.doc('config/game').set({drawn:true,out:[...OUT()],at:Date.now()});confetti($('#draw').closest('.card'))}
   catch(e){$('#sync').textContent='The hat didn’t save. Try again.'}
 });
 $('#undo').addEventListener('click',async()=>{
   if(!await ask('Empty the hat?','Everyone’s slip disappears until you fill it again.'))return;
-  try{await db.doc('admin/draw').delete();await db.doc('config/game').set({drawn:false,at:Date.now()})}catch(e){$('#sync').textContent='Couldn’t empty the hat. Try again.'}
+  try{await db.doc('admin/draw').delete();await clearPulls();await db.doc('config/game').set({drawn:false,out:[...OUT()],at:Date.now()})}catch(e){$('#sync').textContent='Couldn’t empty the hat. Try again.'}
 });
+$('#coming').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!db||!owner)return;const o=OUT(),n=b.dataset.n;o.has(n)?o.delete(n):o.add(n);
+  try{await db.doc('config/game').set({drawn:!!cfg.drawn,out:[...o],at:cfg.at||Date.now()})}catch(_){$('#comingNote').textContent='Couldn\u2019t save that. Try again.'}});
 /* host's app hands each person (or parent) their slip and their giftee's wishlist, privately */
 let syncT=null,syncing=false,again=false;
 const scheduleSync=()=>{clearTimeout(syncT);syncT=setTimeout(sync,1200)};
@@ -477,7 +491,7 @@ else{
     const fail=()=>clearTimeout(timer);
     const ff=tag=>e=>{fail();diag.errs[tag]=(e&&e.code)||'error';showDiag()};
     diag.state=(u.isAnonymous?'Viewing as a guest':'Signed in as '+(u.email||'Google user'))+(owner?' (host)':'')+'.';showDiag();
-    db.doc('config/game').onSnapshot(s=>{if(!s.metadata.fromCache)ok();cfg=s.exists?s.data():{};renderAll();scheduleSync()},fail);
+    db.doc('config/game').onSnapshot(s=>{if(!s.metadata.fromCache)ok();const prevAt=cfg.at;cfg=s.exists?s.data():{};if(prevAt&&cfg.at!==prevAt)opened.clear();renderPicker();renderAll();scheduleSync()},fail);
     db.doc('config/progress').onSnapshot(s=>{const v=s.exists?s.data():{};progress={done:Array.isArray(v.done)?v.done:[],picked:Array.isArray(v.picked)?v.picked:[]};renderWho()},ff('progress'));
     db.collection('roster').onSnapshot(s=>{roster={};s.docs.forEach(x=>roster[x.id]=x.data());delete diag.errs.roster;diag.rc=s.docs.length;renderWho();showDiag()},ff('roster'));
     db.doc('entries/'+uid).onSnapshot(s=>{if(s.exists){dispatchEvent(new Event('mmm-joined'));loadMine(s.data());writeRoster()}},fail);
