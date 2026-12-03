@@ -310,7 +310,8 @@ function ask(title,body){return new Promise(res=>{$('#mTitle').textContent=title
   const done=v=>{$('#modal').hidden=true;$('#mYes').onclick=$('#mNo').onclick=null;res(v)};$('#mYes').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
 
 /* ---------- your list ---------- */
-const GONE=['Vahlo','Jeenal','Heeya']; /* can't make it this year */
+const GONE=[]; /* names fixed as not coming (none) */
+const BACK=['Vahlo','Jeenal','Heeya']; /* were marked out on Dec 3, then confirmed coming */
 const OUT=()=>new Set([...GONE,...(Array.isArray(cfg.out)?cfg.out:[])].filter(n=>ALL.includes(n)));const IN=()=>{const o=OUT();return ALL.filter(n=>!o.has(n))};
 const kidAllowed=k=>owner||famOf(k).adults.some(a=>selected.has(a));
 function renderPicker(){
@@ -433,20 +434,21 @@ $('#draw').addEventListener('click',async()=>{
 let refilling=false;
 async function refill(){if(refilling)return;refilling=true;
   const pairs=makePairs();if(!pairs){$('#sync').textContent='Couldn\u2019t make a fair draw with this guest list. Try again.';refilling=false;return}
-  try{$('#sync').textContent='Shuffling\u2026';await db.doc('admin/draw').set({pairs,at:Date.now()});await clearPulls();await db.doc('config/game').set({drawn:true,out:[...OUT()],at:Date.now()});confetti($('#draw').closest('.card'));$('#sync').textContent='Reshuffled! Everyone who\u2019s coming has a new slip to pull.'}
+  try{$('#sync').textContent='Shuffling\u2026';await db.doc('admin/draw').set({pairs,at:Date.now()});await clearPulls();await db.doc('config/game').set({v2:true,drawn:true,out:[...OUT()],at:Date.now()});confetti($('#draw').closest('.card'));$('#sync').textContent='Reshuffled! Everyone who\u2019s coming has a new slip to pull.'}
   catch(e){$('#sync').textContent='The hat didn\u2019t save. Try again.'}
   finally{refilling=false}}
 $('#undo').addEventListener('click',async()=>{
   if(!await ask('Empty the hat?','Everyone’s slip disappears until you fill it again.'))return;
-  try{await db.doc('admin/draw').delete();await clearPulls();await db.doc('config/game').set({drawn:false,out:[...OUT()],at:Date.now()})}catch(e){$('#sync').textContent='Couldn’t empty the hat. Try again.'}
+  try{await db.doc('admin/draw').delete();await clearPulls();await db.doc('config/game').set({v2:true,drawn:false,out:[...OUT()],at:Date.now()})}catch(e){$('#sync').textContent='Couldn’t empty the hat. Try again.'}
 });
 $('#coming').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!db||!owner||GONE.includes(b.dataset.n))return;const o=OUT(),n=b.dataset.n;o.has(n)?o.delete(n):o.add(n);
-  try{await db.doc('config/game').set({drawn:!!cfg.drawn,out:[...o],at:cfg.at||Date.now()})}catch(_){$('#comingNote').textContent='Couldn\u2019t save that. Try again.'}});
+  try{await db.doc('config/game').set({v2:true,drawn:!!cfg.drawn,out:[...o],at:cfg.at||Date.now()})}catch(_){$('#comingNote').textContent='Couldn\u2019t save that. Try again.'}});
 /* host's app hands each person (or parent) their slip and their giftee's wishlist, privately */
 let syncT=null,syncing=false,again=false;
 const scheduleSync=()=>{clearTimeout(syncT);syncT=setTimeout(sync,1200)};
 async function sync(){
   if(!owner||!loaded.e||!loaded.i||!loaded.d||!loaded.r)return;if(syncing){again=true;return}syncing=true;
+  if(!cfg.v2&&Array.isArray(cfg.out)&&cfg.out.some(x=>BACK.includes(x))){syncing=false;try{await db.doc('config/game').set({...cfg,v2:true,out:cfg.out.filter(x=>!BACK.includes(x))})}catch(_){}return}
   if(cfg.drawn&&draw&&draw.pairs){const o=OUT(),act=IN();
     if(act.some(n=>!draw.pairs[n])||Object.keys(draw.pairs).some(n=>o.has(n)||o.has(draw.pairs[n]))){syncing=false;await refill();return}}
   try{
